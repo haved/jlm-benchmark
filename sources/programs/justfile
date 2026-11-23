@@ -268,6 +268,7 @@ build-cpu2017 config="clang-config": extract-cpu2017 install-cpu2017-config
         500.perlbench \
         502.gcc \
         505.mcf \
+        519.lbm \
         507.cactuBSSN \
         525.x264 \
         526.blender \

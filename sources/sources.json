@@ -31291,6 +31291,46 @@
     "elffile": "cactusBSSN_r",
     "linker_arguments": []
   },
+  "cpu2017-519.lbm": {
+    "folder": "programs/cpu2017/benchspec/CPU/519.lbm_r/src",
+    "srcfiles": [
+      {
+        "working_dir": "programs/cpu2017/benchspec/CPU/519.lbm_r/src",
+        "srcfile": "lbm.c",
+        "ofile": "lbm.o",
+        "kind": "C",
+        "arguments": [
+          "-DSPEC",
+          "-DNDEBUG",
+          "-DSPEC_AUTO_SUPPRESS_OPENMP",
+          "-DSPEC_LP64",
+          "-fcommon"
+        ]
+      },
+      {
+        "working_dir": "programs/cpu2017/benchspec/CPU/519.lbm_r/src",
+        "srcfile": "main.c",
+        "ofile": "main.o",
+        "kind": "C",
+        "arguments": [
+          "-DSPEC",
+          "-DNDEBUG",
+          "-DSPEC_AUTO_SUPPRESS_OPENMP",
+          "-DSPEC_LP64",
+          "-fcommon"
+        ]
+      }
+    ],
+    "linker_workdir": "programs/cpu2017/benchspec/CPU/519.lbm_r/src",
+    "ofiles": [
+      "lbm.o",
+      "main.o"
+    ],
+    "elffile": "lbm_r",
+    "linker_arguments": [
+      "-lm"
+    ]
+  },
   "cpu2017-525.x264": {
     "folder": "programs/cpu2017/benchspec/CPU/525.x264_r/src",
     "srcfiles": [

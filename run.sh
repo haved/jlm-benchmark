@@ -80,6 +80,7 @@ function usage()
     echo "      --gcc             Compile 502.gcc."
     echo "      --mcf             Compile 505.mcf (not in redist)."
     echo "      --cactuBSSN       Compile 507.cactuBSSN."
+    echo "      --lbm             Compile 519.lmb (not in redist)"
     echo "      --x264            Compile 525.x264."
     echo "      --blender         Compile 526.blender."
     echo "      --imagick         Compile 538.imagick."
@@ -208,6 +209,12 @@ while [[ "$#" -ge 1 ]] ; do
             ;;
         --cactuBSSN)
             EXTRA_BENCH_OPTIONS="${EXTRA_BENCH_OPTIONS:-} --filter=507\\.cactuBSSN"
+            EXTRACT_SPEC=true
+            EXTRACT_ALL=false
+            shift
+            ;;
+        --lbm)
+            EXTRA_BENCH_OPTIONS="${EXTRA_BENCH_OPTIONS:-} --filter=519\\.lmb"
             EXTRACT_SPEC=true
             EXTRACT_ALL=false
             shift

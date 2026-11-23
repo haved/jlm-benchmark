@@ -19,5 +19,6 @@ build-all-benchmarks:
     # Polybench and embench are not built and traced, as their compilation commands are simple
 
 # After all benchmarks have been built and traced, create sources.json
+# The redistributable versions of spec benchmarks must also be extracted
 create-sources-json:
     ./create_sources_json.py --output sources.json

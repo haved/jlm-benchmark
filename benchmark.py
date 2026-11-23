@@ -955,8 +955,6 @@ def main():
                         help='Uses LLVM opt\'s mem2reg pass')
     parser.add_argument('--optSroa', action='store_true', dest='optSroa',
                         help='Uses LLVM opt\'s sroa pass')
-    parser.add_argument('--optOs', action='store_true', dest='optOs',
-                        help='Uses LLVM opt to replicate clang -Os')
     parser.add_argument('--optSroaGvn', action='store_true', dest='optSroaGvn',
                         help='Uses LLVM opt\'s sroa and gvn')
     parser.add_argument('--aggressiveGvn', action='store_true', dest='aggressive_gvn',
@@ -1057,7 +1055,7 @@ def configure_benchmark(bench, args):
 
     # Don't use multiple at once!
     assert args.clangOz + args.clangOs + args.clangO3 <= 1
-    assert args.optMem2reg + args.optSroa + args.optSroaGvn + args.optOs <= 1
+    assert args.optMem2reg + args.optSroa + args.optSroaGvn <= 1
 
     if args.clangOz:
         bench.extra_clang_flags = ["-Oz"]
@@ -1077,40 +1075,6 @@ def configure_benchmark(bench, args):
         bench.opt_flags = ["-passes=sroa<modify-cfg>"]
     elif args.optSroaGvn:
         bench.opt_flags = ["-passes=require<globals-aa>,function<eager-inv>(sroa<modify-cfg>,early-cse<>,gvn<>)"]
-    elif args.optOs:
-        #bench.opt_flags = ["-passes=default<Os>"]
-        bench.opt_flags = ["-passes=" + \
-                           "annotation2metadata,forceattrs,declare-to-assign,inferattrs,coro-early," + \
-                           "function<eager-inv>(lower-expect," + \
-                           "simplifycfg<bonus-inst-threshold=1;no-forward-switch-cond;no-switch-range-to-icmp;no-switch-to-lookup;keep-loops;no-hoist-common-insts;no-sink-common-insts;speculate-blocks;simplify-cond-branch>," + \
-                           "sroa<modify-cfg>,early-cse<>),openmp-opt,ipsccp,called-value-propagation,globalopt," + \
-                           "function<eager-inv>(mem2reg,instcombine<max-iterations=1;no-use-loop-info;no-verify-fixpoint>," + \
-                           "simplifycfg<bonus-inst-threshold=1;no-forward-switch-cond;switch-range-to-icmp;no-switch-to-lookup;keep-loops;no-hoist-common-insts;no-sink-common-insts;speculate-blocks;simplify-cond-branch>)," + \
-                           "always-inline,require<globals-aa>,function(invalidate<aa>),require<profile-summary>," + \
-                           "cgscc(devirt<4>(inline,function-attrs<skip-non-recursive-function-attrs>," + \
-                           "function<eager-inv;no-rerun>(sroa<modify-cfg>,early-cse<memssa>,speculative-execution<only-if-divergent-target>,jump-threading,correlated-propagation," + \
-                           "simplifycfg<bonus-inst-threshold=1;no-forward-switch-cond;switch-range-to-icmp;no-switch-to-lookup;keep-loops;no-hoist-common-insts;no-sink-common-insts;speculate-blocks;simplify-cond-branch>," + \
-                           "instcombine<max-iterations=1;no-use-loop-info;no-verify-fixpoint>,aggressive-instcombine,tailcallelim," + \
-                           "simplifycfg<bonus-inst-threshold=1;no-forward-switch-cond;switch-range-to-icmp;no-switch-to-lookup;keep-loops;no-hoist-common-insts;no-sink-common-insts;speculate-blocks;simplify-cond-branch>," + \
-                           "reassociate,constraint-elimination," + \
-                           "loop-mssa(loop-instsimplify,loop-simplifycfg,licm<no-allowspeculation>,loop-rotate<header-duplication;no-prepare-for-lto>,licm<allowspeculation>,simple-loop-unswitch<no-nontrivial;trivial>)," + \
-                           "simplifycfg<bonus-inst-threshold=1;no-forward-switch-cond;switch-range-to-icmp;no-switch-to-lookup;keep-loops;no-hoist-common-insts;no-sink-common-insts;speculate-blocks;simplify-cond-branch>," + \
-                           "instcombine<max-iterations=1;no-use-loop-info;no-verify-fixpoint>,loop(loop-idiom,indvars,loop-deletion,loop-unroll-full)," + \
-                           "sroa<modify-cfg>,vector-combine,mldst-motion<no-split-footer-bb>," + \
-                           "gvn<>,sccp,bdce,instcombine<max-iterations=1;no-use-loop-info;no-verify-fixpoint>,jump-threading,correlated-propagation,adce,memcpyopt,dse,move-auto-init," + \
-                           "loop-mssa(licm<allowspeculation>),coro-elide," + \
-                           "simplifycfg<bonus-inst-threshold=1;no-forward-switch-cond;switch-range-to-icmp;no-switch-to-lookup;keep-loops;hoist-common-insts;sink-common-insts;speculate-blocks;simplify-cond-branch>," + \
-                           "instcombine<max-iterations=1;no-use-loop-info;no-verify-fixpoint>),function-attrs,function(require<should-not-run-function-passes>),coro-split))," + \
-                           "deadargelim,coro-cleanup,globalopt,globaldce,elim-avail-extern,rpo-function-attrs,recompute-globalsaa," + \
-                           "function<eager-inv>(float2int,lower-constant-intrinsics,loop(loop-rotate<header-duplication;no-prepare-for-lto>,loop-deletion)," + \
-                           "loop-distribute,inject-tli-mappings,loop-vectorize<no-interleave-forced-only;vectorize-forced-only;>,infer-alignment,loop-load-elim," + \
-                           "instcombine<max-iterations=1;no-use-loop-info;no-verify-fixpoint>," + \
-                           "simplifycfg<bonus-inst-threshold=1;forward-switch-cond;switch-range-to-icmp;switch-to-lookup;no-keep-loops;hoist-common-insts;sink-common-insts;speculate-blocks;simplify-cond-branch>," + \
-                           "vector-combine,instcombine<max-iterations=1;no-use-loop-info;no-verify-fixpoint>,loop-unroll<O2>,transform-warning," + \
-                           "sroa<preserve-cfg>,infer-alignment,instcombine<max-iterations=1;no-use-loop-info;no-verify-fixpoint>,loop-mssa(licm<allowspeculation>)," + \
-                           "alignment-from-assumptions,loop-sink,instsimplify,div-rem-pairs,tailcallelim," + \
-                           "simplifycfg<bonus-inst-threshold=1;no-forward-switch-cond;switch-range-to-icmp;no-switch-to-lookup;keep-loops;no-hoist-common-insts;no-sink-common-insts;speculate-blocks;simplify-cond-branch>)," + \
-                           "globaldce,constmerge,cg-profile,rel-lookup-table-converter,function(annotation-remarks)"]
 
     if args.aggressive_gvn:
         bench.opt_flags += [

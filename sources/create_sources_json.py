@@ -32,6 +32,7 @@ SPEC2017_PROGRAMS = [
     "cpu2017-502.gcc",
     "cpu2017-505.mcf",
     "cpu2017-507.cactuBSSN",
+    "cpu2017-519.lbm",
     "cpu2017-525.x264",
     "cpu2017-526.blender",
     "cpu2017-538.imagick",
@@ -53,10 +54,12 @@ REDIST2017_PROGRAMS = {
         "dir": "502.gcc_r/src",
         "link": True
     },
+    # mcf does not exist as a redistributable version
     "redist2017-507.cactuBSSN": {
         "dir": "507.cactuBSSN_r/src",
         "link": True
     },
+    # lbm does not exist as a redistributable version
     "redist2017-525.x264": {
         "dir": "525.x264_r/src",
         "link": True
