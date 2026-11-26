@@ -405,7 +405,7 @@ set -x
 if [ ${RUNNING_IN_CI} = true ]; then
     ./benchmark.py --jlm-opt="${JLM_OPT}" --llvmbin="${LLVM_BIN}" --sources="${SOURCES_JSON}" \
         -j="${PARALLEL_INVOCATIONS}" ${EXTRA_BENCH_OPTIONS:-} \
-        --noStrictAliasing --optSroa --regionAwareModRef --jlm-name ci
+        --optSroa --regionAwareModRef --jlm-name ci
     exit $?
 fi
 
