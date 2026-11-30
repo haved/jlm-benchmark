@@ -256,8 +256,8 @@ install-cpu2017-config:
 build-cpu2017 config="clang-config": extract-cpu2017 install-cpu2017-config
     #!/usr/bin/bash -eux
 
-    export JLM_PATH="$(pwd)/../../../jlm"
-    export JLM_BENCHMARK_PATH="$(pwd)/../.."
+    export JLM_PATH=`readlink -f ../../../jlm`
+    export JLM_BENCHMARK_PATH=`readlink -f ../..`
     export LLVM_BIN_PATH=`llvm-config-18 --bindir`
 
     cd {{cpu2017-dir}}

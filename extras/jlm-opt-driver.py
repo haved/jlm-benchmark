@@ -7,55 +7,126 @@ from pathlib import Path
 
 """
 Drop-in replacement for a compiler driver like clang.
-For compilation of single C files (-c), the command is converted into a clang + opt + jlm-opt pipeline.
-It matches 1:1 with the pipeline defined in ./benchmark.py for sroa-raw with all techniques enabled.
+For compilation of single C files (-c), the command is converted into a clang + opt + jlm-opt + llc pipeline.
 
-The script finds jlm-opt using the environment variable JLM_OPT = <path/to/jlm-opt>.
-If it does not exist, "${JLM_PATH}/build-release/jlm-opt" is tried instead.
-
-clang and opt and llc are found using "${CLANG}", "${OPT}" and "${LLC}",
-defaulting to "clang-18", "opt-18" and "llc-18".
+See the --help text
 """
 
-def get_paths():
-    clang = os.environ.get("CLANG", "clang-18")
-    opt = os.environ.get("OPT", "opt-18")
-    llc = os.environ.get("LLC", "llc-18")
-    jlm_opt = os.environ.get("JLM_OPT", None)
+def get_pipelines():
+    CLANG_FLAGS = ["-Os", "-Xclang", "-disable-llvm-passes", "-fno-vectorize", "-fno-slp-vectorize", "-fno-inline"]
+    OPT_FLAGS = ["-passes=sroa<modify-cfg>"]
+    JLM_OPT_FLAGS = ["--CommonNodeElimination", "--InvariantValueRedirection", "--DeadNodeElimination", "--NodeReduction", "--DeadNodeElimination", "--RvsdgTreePrinter", "--AAAndersenRegionAware", "--DeadNodeElimination", "--NodeReduction", "--StoreValueForwarding"]
+    for _ in range(3):
+        JLM_OPT_FLAGS.extend(["--NodeHoisting", "--CommonNodeElimination", "--IOBarrierElimination", "--StoreValueForwarding"])
+    JLM_OPT_FLAGS.extend(["--CommonNodeElimination", "--InvariantValueRedirection", "--NodeReduction", "--DeadNodeElimination"])
+    LLC_FLAGS = ["--relocation-model=pic", "-filetype=obj", "-O2"]
+    #CLANG_LINK_FLAGS = []
 
-    if jlm_opt is None:
-        jlm_path = os.environ.get("JLM_PATH", None)
-        if jlm_path is None:
-            raise ValueError("Neither JLM_OPT nor JLM_PATH are defined")
+    return {
+        "sroa-raw-full": {
+            "clang": CLANG_FLAGS,
+            "opt": OPT_FLAGS,
+            "jlm-opt": JLM_OPT_FLAGS,
+            "llc": LLC_FLAGS,
+            #"clang-link": CLANG_LINK_FLAGS
+        },
+        "O3-raw-full": {
+            "clang": ["-O3"],
+            "opt": None, # Skip opt
+            "jlm-opt": JLM_OPT_FLAGS,
+            "llc": LLC_FLAGS,
+            #"clang-link": CLANG_LINK_FLAGS
+        }
+    }
+PIPELINE_FLAGS = get_pipelines()
+DEFAULT_PIPELINE = "sroa-raw-full"
 
-        jlm_opt = os.path.join(jlm_path, "build-release/jlm-opt")
+class Options:
+    def __init__(self):
+        self.clang = "clang-18"
+        self.opt = "opt-18"
+        self.llc = "llc-18"
+        self.jlm_opt = "jlm-opt"
+        #self.clang_link = "clang++-18"
+        self.pipeline = DEFAULT_PIPELINE
 
-    def check_absolute(path):
-        if "/" in path and not path.startswith("/"):
-            raise ValueError(f"Binaries need to be on aboslute paths. Got: {jlm_opt}")
+        self.verbose = False
 
-    check_absolute(clang)
-    check_absolute(opt)
-    check_absolute(llc)
-    check_absolute(jlm_opt)
+        # Assigned when processing driver flags
+        self.clang_flags = None
+        self.opt_flags = None
+        self.jlm_opt_flags = None
+        self.llc_flags = None
+        #self.clang_link_flags = None
 
-    return clang, opt, llc, jlm_opt
+    def process_driver_flags(self, flags):
+        """
+        :param flags: the list of all flags given to the invocation
+        :return: flags left over for the C compiler
+        """
+        pipeline, flags = extract_flag_with_argument(flags, "--jlm-opt-driver-pipeline")
+        llvmbin, flags = extract_flag_with_argument(flags, "--jlm-opt-driver-llvmbin")
+        jlm_opt, flags = extract_flag_with_argument(flags, "--jlm-opt-driver-jlm-opt")
 
-CLANG, OPT, LLC, JLM_OPT = get_paths()
+        if pipeline is not None:
+            self.pipeline = pipeline
+        if llvmbin is not None:
+            llvmbin = Path(llvmbin).absolute()
+            if not llvmbin.is_dir():
+                raise ValueError(f"The given llvm bin dir is not a directory: {llvmbin}")
+            self.clang = llvmbin / "clang"
+            self.opt = llvmbin / "opt"
+            self.llc = llvmbin / "llc"
+            self.clang_link = llvmbin / "clang++"
+        if jlm_opt is not None:
+            if "/" in jlm_opt:
+                jlm_opt = Path(jlm_opt).absolute()
+                if not jlm_opt.is_file():
+                    raise ValueError(f"specified jlm-opt binary does not exist: {jlm_opt}")
+            self.jlm_opt = jlm_opt
 
-CLANG_FLAGS = ["-Os", "-Xclang", "-disable-llvm-passes", "-fno-vectorize", "-fno-slp-vectorize", "-fno-inline"]
-OPT_FLAGS = ["-passes=sroa<modify-cfg>"]
-JLM_OPT_FLAGS = ["--CommonNodeElimination", "--InvariantValueRedirection", "--DeadNodeElimination", "--NodeReduction", "--DeadNodeElimination", "--RvsdgTreePrinter", "--AAAndersenRegionAware", "--DeadNodeElimination", "--NodeReduction", "--StoreValueForwarding"]
-for _ in range(3):
-    JLM_OPT_FLAGS.extend(["--NodePushOut", "--CommonNodeElimination", "--IOBarrierElimination", "--StoreValueForwarding"])
-JLM_OPT_FLAGS.extend(["--CommonNodeElimination", "--InvariantValueRedirection", "--NodeReduction", "--DeadNodeElimination"])
-# The clang invocation used to link
-LLC_FLAGS = ["--relocation-model=static", "-filetype=obj", "-O2"]
-# When clang is used for linking, which extra flags should be added
-CLANG_LINK_FLAGS = ["-no-pie"]
+        if self.pipeline not in PIPELINE_FLAGS:
+            raise ValueError(f"Unknown pipeline: {pipeline}")
 
-# Print all commands before executing
-VERBOSE=True
+        pipline_flags = PIPELINE_FLAGS[self.pipeline]
+        self.clang_flags = pipline_flags["clang"]
+        self.opt_flags = pipline_flags["opt"]
+        self.jlm_opt_flags = pipline_flags["jlm-opt"]
+        self.llc_flags = pipline_flags["llc"]
+        #self.clang_link_flags = pipline_flags["clang-link"]
+
+        # Return remaining flags
+        return flags
+
+    def print_help_text(self):
+        print(f"Usage: {sys.argv[0]} [options] <C compiler invocation>")
+        print("Executes the given C compilation command, using jlm-opt as a replacement for optimizations")
+        print("")
+        print("    Options:")
+        print("    --jlm-opt-driver-pipeline <pipeline>      Pick pipeline. One of:")
+        for name in PIPELINE_FLAGS:
+            print(f"        {name}" + (" [Default]" if name==DEFAULT_PIPELINE else ""))
+        print("    --jlm-opt-driver-llvmbin <llvm bindir>    The folder containing clang,opt,llc")
+        print("    --jlm-opt-driver-jlm-opt <jlm-opt path>   The full path to the jlm-opt binary")
+        print("")
+        print("Other flags are passed along to the clang invocation, except optimization and debug options")
+
+options = Options()
+
+# When standalone, the next argument belongs to it
+FLAGS_WITH_ARGUMENTS = [
+    "-I",
+    "-include",
+    "-D",
+    "-o",
+    "-x",
+    "-MF",
+    "-MT",
+    # jlm-opt-driver flags
+    "--jlm-opt-driver-pipeline"
+    "--jlm-opt-driver-llvmbin"
+    "--jlm-opt-driver-jlm-opt"
+]
 
 # Flags skipped for C compilation
 SKIP_CFLAGS = [
@@ -87,42 +158,32 @@ SKIP_CFLAGS = [
     "-gfull",
     ]
 
-# When standalone, the next argument belongs to it
-CFLAGS_WITH_ARGUMENTS = [
-    "-I",
-    "-include",
-    "-D",
-    "-o",
-    "-x",
-    "-MF",
-    "-MT",
-]
-
 def extract_flags_and_positional(args):
     """
     Extracts positional arguments and flags, placing them in two lists
 
     For single options, returns them as a string.
-    Options with arguments, like -o file and -o=file, are extracted to tuples ("-o", "file")
+    Options with arguments, like -o file and -o=file, are extracted to tuples
+    ("-o", " ", "file") and ("-o", "=", "file"), respectively
     """
     flags = []
     positional = []
     flag_in_progress = None
     for arg in args:
         if arg.startswith("-"):
-            if arg in CFLAGS_WITH_ARGUMENTS:
+            if arg in FLAGS_WITH_ARGUMENTS:
                 flag_in_progress = arg
                 continue
 
             if "=" in arg:
                 pos = arg.find("=")
-                flags.append((arg[:pos], arg[pos+1:]))
+                flags.append((arg[:pos], "=", arg[pos+1:]))
                 continue
 
             # Just a regular flag
             flags.append(arg)
         elif flag_in_progress is not None:
-            flags.append((flag_in_progress, arg))
+            flags.append((flag_in_progress, " ", arg))
             flag_in_progress = None
         else:
             positional.append(arg)
@@ -151,7 +212,7 @@ def extract_flag_with_argument(flags, flag_to_find):
 
     for flag in flags:
         if isinstance(flag, tuple):
-            key, value = flag
+            key, sep, value = flag
             if key in flag_to_find:
                 value_found.append(value)
                 continue
@@ -171,16 +232,37 @@ def extract_flag_with_argument(flags, flag_to_find):
 
     return None, flags_left
 
-def extract_cflags(flags):
-    cflags = []
+def reassemble_flag(flag, skip_flags=[]):
+    if isinstance(flag, tuple):
+        key, sep, value = flag
+        if key in skip_flags:
+            return []
+        if sep == " ":
+            return [key, value]
+        else:
+            assert sep == "="
+            return [f"{key}={value}"]
+
+    assert isinstance(flag, str)
+    if flag not in skip_flags:
+        return [flag]
+
+    return []
+
+def reassemble_flags(flags, skip_flags=[]):
+    """
+    Converts a list of extracted flags, e.g.
+        ["-g", ("-I", " ", "path"), ("-std", "=", "c17")]
+    back into a flat list of arguments, like:
+        ["-g", "-I", "path", "-std=c17"]
+
+    Also takes a list of flags that should be skipped
+    """
+
+    result_flags = []
     for flag in flags:
-        if isinstance(flag, tuple):
-            key, value = flag
-            if key not in SKIP_CFLAGS:
-                cflags.append(f"{key}={value}")
-        elif flag not in SKIP_CFLAGS:
-            cflags.append(flag)
-    return cflags
+        result_flags.extend(reassemble_flag(flag, skip_flags=skip_flags))
+    return result_flags
 
 def execute_command(command):
     """
@@ -191,7 +273,7 @@ def execute_command(command):
     command = [str(part) for part in command]
 
     textual = ' '.join(f'"{part}"' if ' ' in part else part for part in command)
-    if VERBOSE:
+    if options.verbose:
         print(textual)
 
     try:
@@ -214,7 +296,7 @@ def execute_intercepted_command(input_file, flags):
         output_file = stem + ".o"
 
     # Extract the flags to keep from the original clang invocation, as a list of strings
-    cflags = extract_cflags(flags)
+    cflags = reassemble_flags(flags, SKIP_CFLAGS)
 
     with tempfile.TemporaryDirectory() as tmpdir_str:
         tmpdir = Path(tmpdir_str)
@@ -224,40 +306,48 @@ def execute_intercepted_command(input_file, flags):
 
         commands = []
 
-        clang_command = [CLANG, "-c", "-S", "-emit-llvm", *cflags, *CLANG_FLAGS, input_file, "-o", clang_out]
+        clang_command = [options.clang, "-c", "-S", "-emit-llvm", *cflags, *options.clang_flags, input_file, "-o", clang_out]
         commands.append(clang_command)
 
-        if OPT_FLAGS is not None:
-            opt_command = [OPT, "-S", *OPT_FLAGS, clang_out, "-o", opt_out]
+        if options.opt_flags is not None:
+            opt_command = [options.opt, "-S", *options.opt_flags, clang_out, "-o", opt_out]
             commands.append(opt_command)
         else:
             opt_out = clang_out
 
-        if JLM_OPT_FLAGS is not None:
-            jlm_opt_command = [JLM_OPT, *JLM_OPT_FLAGS, opt_out, "-o", jlm_opt_out]
+        if options.jlm_opt_flags is not None:
+            jlm_opt_command = [options.jlm_opt, *options.jlm_opt_flags, opt_out, "-o", jlm_opt_out]
             commands.append(jlm_opt_command)
         else:
             jlm_opt_out = opt_out
 
-        llc_command = [LLC, *LLC_FLAGS, jlm_opt_out, "-o", output_file]
+        llc_command = [options.llc, *options.llc_flags, jlm_opt_out, "-o", output_file]
         commands.append(llc_command)
 
         for command in commands:
             execute_command(command)
 
-def execute_link_command(args):
-    """
-    Pass the linking command to clang to link
-    """
-    command = [CLANG, *args, *CLANG_LINK_FLAGS]
-    execute_command(command)
-
 def main():
     args = sys.argv[1:]
-    if "-c" not in args:
-        return execute_link_command(args)
 
     flags, positional = extract_flags_and_positional(args)
+
+    # Find flags intended for the driver, process them and remove them
+    flags = options.process_driver_flags(flags)
+
+    # Print help text if asked
+    if "-h" in flags or "--help" in flags:
+        options.print_help_text()
+        return
+
+    # If we are asked for the compiler version, add a prefix to clang's version output
+    if "-v" in flags or "--version" in flags:
+        print("jlm-opt-driver.py using clang: ", end="", flush=True)
+        execute_command([options.clang, "-v"])
+        return
+
+    if "-c" not in flags:
+        raise ValueError("jlm-opt-driver.py is not a linker wrapper (for now)")
 
     if len(positional) > 1:
         extracted, _ = extract_flag_with_argument(flags, ["-o", "--output"])

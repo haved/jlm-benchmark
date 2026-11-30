@@ -513,7 +513,7 @@ def link_and_optimize(tasks, full_name, llfiles, direct_ofiles,
         for llfile in llfiles:
             basename = os.path.basename(llfile)
             ofile = options.get_jlm_build_dir(f"{basename}.o")
-            llc_command = [options.llc, llfile, "--relocation-model=static", "-filetype=obj", "-o", ofile, *llc_flags]
+            llc_command = [options.llc, llfile, "--relocation-model=pic", "-filetype=obj", "-o", ofile, *llc_flags]
             tasks.append(Task(name=f"llc {basename}",
                               input_files=[llfile],
                               output_files=[ofile],
@@ -530,7 +530,7 @@ def link_and_optimize(tasks, full_name, llfiles, direct_ofiles,
         clang_link_flags = []
     clang_link_workdir = os.path.abspath(clang_link_workdir)
 
-    clang_command = [options.clang_link, *llfiles, *direct_ofiles, "-o", clang_link_output, "-no-pie", *clang_link_flags]
+    clang_command = [options.clang_link, *llfiles, *direct_ofiles, "-o", clang_link_output, *clang_link_flags]
     tasks.append(Task(name=f"clang (link) {full_name}",
                       input_files=[*llfiles, *direct_ofiles],
                       output_files=[clang_link_output],
@@ -1136,7 +1136,7 @@ def configure_benchmark(bench, args):
 
     # Make sure SVF gets close to its fixedpoint
     for _ in range(3):
-        bench.jlm_opt_flags.extend(["--NodePushOut", "--CommonNodeElimination", "--IOBarrierElimination", "--StoreValueForwarding"])
+        bench.jlm_opt_flags.extend(["--NodeHoisting", "--CommonNodeElimination", "--IOBarrierElimination", "--StoreValueForwarding"])
 
     bench.jlm_opt_flags.append("--RvsdgTreePrinter")
 
